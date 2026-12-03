@@ -6,7 +6,7 @@ Write-up: [Claude Code skills for content: how I make Khan Academy style videos 
 
 ![The same scene on the blackboard and on the whiteboard](docs/board.jpg)
 
-It runs on your Mac with an HTML canvas, Playwright, ffmpeg and the built-in `say` voice. No API keys, no accounts, no editor.
+It runs on your Mac or Windows PC with an HTML canvas, Playwright, ffmpeg and the computer's own voice (`say` on a Mac, the Windows speech voices on Windows). No API keys, no accounts, no editor.
 
 ## What it makes
 
@@ -38,11 +38,18 @@ scene({
 
 ## Install
 
-You need macOS, Node 20 or newer, and ffmpeg (`brew install ffmpeg`).
+You need macOS or Windows 10/11, Node 20 or newer, and ffmpeg (`brew install ffmpeg` on a Mac, `winget install Gyan.FFmpeg` on Windows).
 
 ```sh
 git clone https://github.com/haiderfarooq3/khan-explainer ~/.claude/skills/khan-explainer
 cd ~/.claude/skills/khan-explainer/scripts && npm install && npx playwright install chromium
+```
+
+On Windows, in PowerShell:
+
+```powershell
+git clone https://github.com/haiderfarooq3/khan-explainer $HOME\.claude\skills\khan-explainer
+cd $HOME\.claude\skills\khan-explainer\scripts; npm install; npx playwright install chromium
 ```
 
 ## Use
@@ -73,10 +80,20 @@ Each render also prints the path of a contact sheet: the board at the end of eve
 ## Optional extras
 
 - **A human voice.** Export `ELEVENLABS_API_KEY` and add `eleven: '<voice id>'` to a scene. The script is read in one take and cut back into beats, and takes are cached, so re-rendering the same words is free.
-- **Kokoro, a free local human voice.** `pip install kokoro soundfile`, then `kokoro: true` on a scene or `KHAN_TTS=kokoro` for any scene. English, Spanish, French, Hindi, Italian, Japanese, Portuguese and Chinese.
+- **Kokoro, a free local human voice.** `pip install kokoro soundfile`, then `kokoro: true` on a scene or `KHAN_TTS=kokoro` for any scene. English, Spanish, French, Hindi, Italian, Japanese, Portuguese and Chinese. No PyTorch? `pip install kokoro-onnx soundfile` works too, with its two model files (see the top of `scripts/kokoro_tts.py`).
 - **Any language on the board.** Arabic, Urdu and Hebrew are written right to left, Hindi, Thai, Chinese, Japanese, Korean, Russian and more left to right, each in a face that writes it properly. `lang: 'ar'` on a scene picks the matching voice. `node tests/run.js` renders them all.
 - **Real-audio clips** need [uv](https://docs.astral.sh/uv/). `scripts/clip_audio.py` transcribes locally with faster-whisper.
 - **The talking-head cutout** uses macOS Vision. It builds itself with `swiftc` the first time, which needs the Xcode command line tools.
+
+## Windows notes
+
+Tested on Windows 11 with Node 26, ffmpeg from winget and Playwright's Chromium, in 16:9 and 9:16.
+
+- The free voice is the Windows speech voice: Microsoft David or Zira for English. Other languages need their speech pack (Settings > Time & language > Speech). `voice: 'Microsoft Zira Desktop'` on a scene picks one by name.
+- For a human voice, use Kokoro. `pip install kokoro-onnx soundfile`, put `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [kokoro-onnx releases](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) in `%USERPROFILE%\.cache\hyperframes\tts\models` and `...\tts\voices`, then render with `$env:KHAN_TTS = "kokoro"`. If `python` is not the Python that has it, set `$env:KHAN_PYTHON` to the right one (a `.cmd` launcher works too).
+- Environment variables are set the PowerShell way: `$env:KHAN_THEME = "light"; node scripts/render.js examples/ai-agents.js light.mp4`.
+- The board writes in Ink Free, the handwriting font Windows ships with. A Mac uses Bradley Hand.
+- The talking-head cutout needs macOS.
 
 ## Credits
 

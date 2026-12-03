@@ -4,7 +4,7 @@
 // Blackboard runtime. A scene file calls scene({...}); render.js then drives frame(t).
 // Every coordinate is in logical board units (1280x720 by default), rendered at SCALE.
 const SCALE = 1.5, cv = document.getElementById('c'), g = cv.getContext('2d');
-const FONT = '"Bradley Hand","Chalkboard SE","Marker Felt",cursive';
+const FONT = '"Bradley Hand","Chalkboard SE","Marker Felt","Ink Free",cursive';
 // Each script in a face that writes it properly: a Mac face first, then a Noto face for other systems. Only scripts
 // made of plain strokes are set bold; a faked bold smears vowel marks and stacked consonants. Latin text has no entry.
 // The first that matches wins, so Urdu-only letters come before Arabic and kana before Han.

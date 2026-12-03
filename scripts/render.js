@@ -5,12 +5,13 @@
 const { execFileSync, spawn, spawnSync } = require('child_process');
 const { once } = require('events');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
+const { pathToFileURL } = require('url');
 
 const FPS = 30, LEAD = 0.3, GAP = 0.15, TAIL = 1.0;   // seconds: before the first word, between beats, hold at the end
 const [sceneFile, out] = process.argv.slice(2);
 const die = m => { console.error(m); process.exit(1); };
 if (!sceneFile || !out) die('usage: node render.js <scene.js> <out.mp4>');
-const MAC = process.platform === 'darwin';   // elsewhere espeak-ng stands in for `say`: rougher, but it speaks about a hundred languages
+const MAC = process.platform === 'darwin', WIN = process.platform === 'win32';   // Windows speaks with its own SAPI voices; elsewhere espeak-ng stands in for `say`: rougher, but it speaks about a hundred languages
 let chromium;
 try { ({ chromium } = require('playwright')); }
 catch { die(`playwright missing. Run: cd ${__dirname} && npm install && npx playwright install chromium`); }
@@ -27,8 +28,21 @@ const SAY = { en: 'Samantha', ar: 'Majed', he: 'Carmit', hi: 'Lekha', zh: 'Tingt
               ru: 'Milena', el: 'Melina', tr: 'Yelda', id: 'Damayanti', es: 'Mónica', fr: 'Thomas', de: 'Anna', it: 'Alice', pt: 'Luciana',
               bn: 'Piya', ta: 'Vani', te: 'Geeta', kn: 'Soumya', uk: 'Lesya', vi: 'Linh', pl: 'Zosia', nl: 'Xander', sv: 'Alva', ms: 'Amira' };
 const ESPEAK = { en: 'en-us', zh: 'cmn' };   // every other code is espeak-ng's own: ur, fa, bn, ta, ...
+// Windows: the installed SAPI voices (Microsoft David and Zira for English, more with language packs), through
+// Windows PowerShell. `rate` is words per minute like `say`; SAPI wants -10..10, where 10 steps is 3x faster.
+const SAPI = 'Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; ';
+const sapiRate = wpm => Math.max(-10, Math.min(10, Math.round(10 * Math.log((wpm || 170) / 170) / Math.log(3))));
 function voiceFor(meta) {
   const lang = meta.lang || 'en';
+  if (WIN) {
+    let list;
+    try { list = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', SAPI + "$s.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Name + '|' + $_.VoiceInfo.Culture.Name }"], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean).map(l => l.split('|')); }
+    catch { die('the free voice on Windows needs Windows PowerShell (powershell.exe) and its System.Speech voices'); }
+    const pick = meta.voice ? list.find(([n]) => n === meta.voice) : list.find(([, c]) => (c || '').toLowerCase().split('-')[0] === lang);
+    if (!pick) die(meta.voice ? `the voice ${meta.voice} is not installed. Installed: ${list.map(v => v[0]).join(', ')}`
+                              : `Windows has no built-in voice for lang '${lang}'. Add one in Settings > Time & language > Speech, or use \`kokoro\`, \`eleven\` or \`audio\`.`);
+    return pick[0];
+  }
   if (!MAC) {
     try { execFileSync('espeak-ng', ['--version'], { stdio: 'ignore' }); }
     catch { die('the free voice needs macOS `say`, or espeak-ng on other systems (apt install espeak-ng)'); }
@@ -44,6 +58,8 @@ function tts(text, i, voice, rate) {
   const txt = path.join(tmp, `${i}.txt`), audio = path.join(tmp, MAC ? `${i}.aiff` : `${i}.wav`);
   fs.writeFileSync(txt, text);
   if (MAC) execFileSync('say', ['-v', voice, '-r', String(rate), '-o', audio, '-f', txt]);
+  else if (WIN) execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', SAPI + `$s.SelectVoice($env:KHAN_VOICE); $s.Rate = ${sapiRate(rate)}; $s.SetOutputToWaveFile($env:KHAN_OUT); $s.Speak([IO.File]::ReadAllText($env:KHAN_TXT)); $s.Dispose()`],
+                              { env: { ...process.env, KHAN_VOICE: voice, KHAN_OUT: audio, KHAN_TXT: txt } });
   else execFileSync('espeak-ng', ['-v', voice, '-s', String(rate), '-w', audio, '-f', txt]);
   return audio;
 }
@@ -60,7 +76,7 @@ async function elevenTakes(beats, opt, dir) {
   const cache = path.join(dir, '.voice', crypto.createHash('sha1').update(o.voice + body).digest('hex').slice(0, 12) + '.json');
   if (!fs.existsSync(cache)) {
     const key = process.env.ELEVENLABS_API_KEY;
-    if (!key) die('the scene sets `eleven`, so ELEVENLABS_API_KEY must be set. Remove `eleven` to use the free Mac voice.');
+    if (!key) die('the scene sets `eleven`, so ELEVENLABS_API_KEY must be set. Remove `eleven` to use the free built-in voice.');
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${o.voice}/with-timestamps`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json' }, body });
     if (!r.ok) die(`ElevenLabs ${r.status}: ${await r.text()}`);
     fs.mkdirSync(path.dirname(cache), { recursive: true });
@@ -101,9 +117,11 @@ function kokoroTakes(meta, dir) {
   const todo = lines.filter(l => !fs.existsSync(l.out));
   if (todo.length) {
     fs.mkdirSync(cache, { recursive: true });
-    const py = process.env.KHAN_PYTHON || 'python3';
-    const r = spawnSync(py, [path.join(__dirname, 'kokoro_tts.py')], { input: JSON.stringify({ voice, speed, lines: todo }), stdio: ['pipe', 'inherit', 'inherit'] });
-    if (r.status !== 0) die(`Kokoro failed. Install it with: ${py} -m pip install kokoro soundfile (set KHAN_PYTHON to use another Python)`);
+    const py = process.env.KHAN_PYTHON || (WIN ? 'python' : 'python3');
+    const script = path.join(__dirname, 'kokoro_tts.py'), o = { input: JSON.stringify({ voice, speed, lines: todo }), stdio: ['pipe', 'inherit', 'inherit'], env: { ...process.env, PYTHONUTF8: '1' } };
+    // On Windows a Python behind a .cmd or .bat shim (venvs, launchers) only starts through the shell.
+    const r = WIN && /\.(cmd|bat)$/i.test(py) ? spawnSync(`"${py}" "${script}"`, { ...o, shell: true }) : spawnSync(py, [script], o);
+    if (r.status !== 0) die(`Kokoro failed. Install it with: ${py} -m pip install kokoro soundfile, or kokoro-onnx + its model files (see scripts/kokoro_tts.py); set KHAN_PYTHON to use another Python`);
   }
   return Object.fromEntries(lines.map(l => [l.i, l.out]));
 }
@@ -112,7 +130,7 @@ function kokoroTakes(meta, dir) {
   const browser = await chromium.launch(), page = await browser.newPage();
   const errs = [];
   page.on('pageerror', e => errs.push(e.message));
-  await page.goto('file://' + path.join(__dirname, 'board.html'));
+  await page.goto(pathToFileURL(path.join(__dirname, 'board.html')).href);   // a proper file URL on Windows too (C:\...)
   // The scene gets its own scope: a scene variable named like a helper (box, line, ring) must not be a redeclaration error.
   await page.addScriptTag({ content: `(() => {\n${fs.readFileSync(path.resolve(sceneFile), 'utf8')}\n})();` });
   const meta = await page.evaluate(() => window.sceneMeta());
