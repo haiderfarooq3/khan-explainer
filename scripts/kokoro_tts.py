@@ -16,6 +16,9 @@ job = json.loads(sys.stdin.buffer.read().decode('utf-8'))   # bytes, not text: W
 voice, speed = job['voice'], job.get('speed', 1.0)
 
 try:
+    import torch   # PyTorch 2.16 dropped two helpers that the library behind Kokoro's English still asks for, so put stand-ins there
+    for name, stand_in in (('script', lambda f: f), ('annotate', lambda kind, value: value)):
+        if not hasattr(torch.jit, name): setattr(torch.jit, name, stand_in)
     from kokoro import KPipeline
     pipe = KPipeline(lang_code=voice[0], repo_id='hexgrad/Kokoro-82M')   # the voice's first letter is its language
     def speak(text):
