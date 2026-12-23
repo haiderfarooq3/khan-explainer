@@ -89,11 +89,12 @@ export const speakJob = (kokoroPy, job, stdio = 'inherit') => python(phononPytho
 /** Install Phonon into ~/.cache/phonon/venv (or into PHONON_PY), and make one test take. Returns the exit code. */
 export function setup(kokoroPy) {
   const target = process.env.PHONON_PY || VENV_PY, fail = (s) => { console.error(s); return 1; };
-  if (target === VENV_PY && !exists(VENV_PY)) {
-    const base = [WIN ? 'python' : 'python3', 'python', WIN && 'py', kokoroPy].find((p) => p && python(p, ['-c', 'import sys; sys.exit(sys.version_info < (3, 9))'], { stdio: 'ignore' }).status === 0);
+  const works = (p, ...args) => python(p, args, { stdio: 'ignore', env: clean() }).status === 0;
+  if (target === VENV_PY && !(exists(VENV_PY) && works(VENV_PY, '-m', 'pip', '--version'))) {   // not there yet, or an earlier try stopped halfway
+    const base = [WIN ? 'python' : 'python3', 'python', WIN && 'py', kokoroPy].find((p) => p && works(p, '-c', 'import sys; sys.exit(sys.version_info < (3, 9))'));
     if (!base) return fail('Phonon needs Python 3.9 or newer. Get it from https://www.python.org/downloads, then run this again');
     console.log(`making a folder for it: ${VENV}`);
-    if (python(base, ['-m', 'venv', VENV], { stdio: 'inherit', env: clean() }).status !== 0) return fail(`could not make ${VENV} (see above)`);
+    if (python(base, ['-m', 'venv', '--clear', VENV], { stdio: 'inherit', env: clean() }).status !== 0) return fail(`could not make ${VENV} (see above). Fix that, then run this again`);
   }
   console.log('installing Phonon (free, about 30 MB)');
   if (python(target, ['-m', 'pip', 'install', '--disable-pip-version-check', ...PACKAGES], { stdio: 'inherit', env: clean() }).status !== 0) return fail('the install did not finish (see above)');

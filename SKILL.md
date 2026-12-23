@@ -118,7 +118,7 @@ On a white board every hard edge shows, so look at the light sheet separately fr
 
 **Phonon, the narrator.** A small voice model that runs on your own CPU, free, English only. Install it once: `node scripts/narrator.mjs --setup` (Python 3.9 or newer, about 100 MB to download). From then on every English scene without a `voice`, `kokoro` or `eleven` of its own speaks with it. Without it, the scene uses the computer's own voice and the render prints this line.
 
-- **Voices:** `Preston` (default: low and steady, for lessons), `Miles` (lively, drops low and comes back up), `Juniper` (a warm woman's voice), `Sterling` (a showman), `Micah` (bright and quick). `phonon: 'Juniper'` on the scene picks one, `phonon: { voice: 'Miles', speed: 1.1 }` changes the pace too (1 is the default lesson pace, 1.15 is Phonon's natural speed). `rate` slows it down like it does for `say`.
+- **Voices:** `Preston` (default: low and steady, for lessons), `Miles` (lively, drops low and comes back up), `Juniper` (a warm woman's voice), `Sterling` (a showman), `Micah` (bright and quick). `phonon: 'Juniper'` on the scene picks one, `phonon: { voice: 'Miles', speed: 1.1 }` changes the pace too (1 is the default lesson pace, 1.15 is Phonon's natural speed). `rate` slows it down like it does for `say`. Phonon reads a year the way people say it (1849 is "eighteen forty-nine"); for a count, write 1,849 with the comma.
 - `KHAN_TTS=phonon`, `KHAN_TTS=kokoro` or `KHAN_TTS=say` (the computer's own voice) tries a voice on any scene without editing it.
 - Takes are cached in `.voice/phonon/`, so a drawing change never speaks again. The model and voices are Apache 2.0, see NOTICE.md.
 

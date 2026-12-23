@@ -46,13 +46,43 @@ def trim(x, sr):   # Kokoro's takes come trimmed; Phonon leaves 0.6 s at the end
     if not len(on): return x
     x = x[max(0, on[0] * w - sr * 3 // 100):(on[-1] + 1) * w + sr * 8 // 100].copy(); f = sr // 200; r = np.linspace(0, 1, f, dtype=x.dtype)
     x[:f] *= r; x[-f:] *= r[::-1]; return x
+# Phonon says 1849 as "one thousand eight hundred forty-nine", so 1010 to 1899 are written out here the way people say a year: eighteen
+# forty-nine, ten sixty-six, the eighteen forties. It says 1900 to 2099 right by itself. 1,849 with a comma stays a plain number.
+# A few more it gets wrong: 10x (said "ten bikes"), .5 (said "five"), 60 fps (said "sixty feet per second"), e.g. and i.e. (noise).
+FIX = [(r'(?<=\d)[x\u00d7](?!\w)', ' X'), (r'(?<![\w.])\.(?=\d)', '0.'), (r'(?<=\d) ?fps\b', ' frames per second'), (r'\be\.g\.,?', 'for example'), (r'\bi\.e\.,?', 'that is'),
+       (r'\bWW ?(?:II|2)\b', 'World War Two'), (r'\bWW ?(?:I|1)\b', 'World War One')]
+# It says Henry VIII and John Paul II right, but World War I as "World War eye" and Part II as "Part I": after these words the number is spelled out.
+COUNTED = 'World War|Part|Chapter|Act|Scene|Book|Volume|Season|Phase|Stage|Episode|Type|Apollo|Super Bowl'
+ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
+TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split()
+two = lambda n: ONES[n] if n < 20 else TENS[n // 10 - 2] + ('-' + ONES[n % 10] if n % 10 else '')
+MONEY = '$\u00a3\u20ac\u00a5#+'; ALONE = r'(?![\w/]|[.,]\d|-\d| \d)'   # not a price, a decimal, a date like 1849-07-04 or a phone number
+def span(m): return f'{m[1]} to {m[2]}' if int(m[2]) > int(m[1][-len(m[2]):]) else m[0]
+def year(m):
+    a, b = divmod(int(m[1]), 100); s = m[2] or ''
+    if a == 10 and b < 10: return m[0]
+    w = two(a) + (' hundred' if not b else ' oh ' + ONES[b] if b < 10 else ' ' + two(b))
+    if s == 'p': s = ' p'   # 1080p
+    elif s and b % 10 == 0: w, s = (w[:-1] + 'ie' if w[-1] == 'y' else w), 's'   # the 1840s
+    return (w[0].upper() + w[1:] if re.search(r'(^|[.!?]\W*\s)\W*$', m.string[:m.start()]) else w) + s
+def roman(m):
+    if m[2] == 'I' and m[1] != 'World War' and re.match(' [A-Z]', m.string[m.end():]): return m[0]   # The Best Book I Read
+    v = [{'I': 1, 'V': 5, 'X': 10, 'L': 50}[c] for c in m[2]]; return f'{m[1]} {two(sum(-a if a < b else a for a, b in zip(v, v[1:] + [0])))}'
+def spoken(t):
+    for a, b in FIX: t = re.sub(a, b, t, flags=re.I)
+    t = re.sub(rf"\b({COUNTED}) (?=[IVXL])((?:XL|L?X{{0,3}})(?:IX|IV|V?I{{0,3}}))(?<=[IVXL])\b(?!['\u2019]\w)", roman, t)
+    t = re.sub(rf'(?<![\w.,/{MONEY}-])([12]\d{{3}}) ?[-\u2013] ?(\d{{4}}|\d\d){ALONE}', span, t)
+    return re.sub(rf"(?<![\w.,/{MONEY}])(?<!\d\d\d[ -])(1[0-8]\d\d)(['\u2019]?s\b|p\b)?{ALONE}", year, t)
 told = set()
 ptts.set_num_threads(1)   # more threads give a different reading each time, even with the same seed
 try: tts = ptts.TTS(MODEL, lang='en', quant='q8', voice_catalog=VOICES)
 except Exception as e: sys.exit(f'the Phonon model did not load (the first run downloads it, about 65 MB): {e}')
 sr = tts.sample_rate
 def take(text, v, s, n):
-    tts.set_conditions(pace(s)); return trim(np.asarray(tts.synth(text, voice=pick(v), seed=n)), sr)
+    tts.set_conditions(pace(s))
+    try: x = tts.synth(spoken(text), voice=pick(v), seed=n)
+    except LookupError: sys.exit(f'Phonon has no voice called "{v}". Good ones: Miles, Preston, Juniper, Sterling, Micah')
+    return trim(np.asarray(x), sr)
 if JOB:
     J = json.loads(sys.stdin.buffer.read().decode('utf-8-sig')); v, s, n = J.get('voice', voice), float(J.get('speed', speed)), int(J.get('seed', seed))
     for L in J['lines']: sf.write(L['out'], take(L['text'], L.get('voice', v), float(L.get('speed', s)), int(L.get('seed', n))), sr)
