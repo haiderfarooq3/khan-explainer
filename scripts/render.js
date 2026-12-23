@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Render a blackboard explainer:  node render.js <scene.js> <out.mp4>
+// Render a blackboard explainer:  node render.js <scene.js> <out.mp4>     (the narrator, once: node narrator.mjs --setup)
 // The voice drives the clock: each beat is spoken first and its measured length
 // times that beat's drawing, so voice and pen stay in sync without guessing.
 const { execFileSync, spawn, spawnSync } = require('child_process');
@@ -23,7 +23,8 @@ const jpeg = dataUrl => Buffer.from(dataUrl.split(',')[1], 'base64');
 // ponytail: one `say` take per beat, so intonation resets at every beat and the voice is robotic.
 // Upgrade: a single full take + forced alignment (whisper.cpp) for word timings, or return a
 // Chatterbox/Piper file from here for a human voice. Anything that writes an audio file works.
-// A scene's `lang` picks the free voice that speaks it; `voice` names one outright.
+// A scene's `lang` picks the free voice that speaks it; `voice` names one outright. English scenes use Phonon instead when it
+// is installed (see phononTakes).
 const SAY = { en: 'Samantha', ar: 'Majed', he: 'Carmit', hi: 'Lekha', zh: 'Tingting', ja: 'Kyoko', ko: 'Yuna', th: 'Kanya',
               ru: 'Milena', el: 'Melina', tr: 'Yelda', id: 'Damayanti', es: 'Mónica', fr: 'Thomas', de: 'Anna', it: 'Alice', pt: 'Luciana',
               bn: 'Piya', ta: 'Vani', te: 'Geeta', kn: 'Soumya', uk: 'Lesya', vi: 'Linh', pl: 'Zosia', nl: 'Xander', sv: 'Alva', ms: 'Amira' };
@@ -126,6 +127,40 @@ function kokoroTakes(meta, dir) {
   return Object.fromEntries(lines.map(l => [l.i, l.out]));
 }
 
+// Phonon, the narrator for English scenes once it is installed: a small voice model on the CPU, free, Apache 2.0. `phonon: true`,
+// a voice name (`phonon: 'Miles'`) or { voice, speed } on the scene asks for it outright. KHAN_TTS=phonon, kokoro or say tries a
+// voice on any scene. A scene that names a system `voice` keeps it. Takes are cached beside the scene.
+const PHONON = { voice: 'Preston', speed: 1 };   // low and steady at a calm lesson pace, about 3.2 words a second
+async function phononTakes(meta, dir) {
+  const { phononPython, notEnglish, speakJob } = await import(pathToFileURL(path.join(__dirname, 'narrator.mjs')).href);
+  const o = typeof meta.phonon === 'string' ? { voice: meta.phonon } : typeof meta.phonon === 'object' && meta.phonon ? meta.phonon : {};
+  const asked = !!meta.phonon || process.env.KHAN_TTS === 'phonon', how = `node "${path.join(__dirname, 'narrator.mjs')}" --setup`;
+  if (meta.beats.some(b => notEnglish({ lang: meta.lang, text: b.say || '' }))) {
+    if (meta.phonon) die('Phonon speaks only English. Remove `phonon`, or use `kokoro`, `eleven` or the built-in voice for this scene.');
+    if (asked) console.log('Phonon speaks only English, so this scene keeps its built-in voice');
+    return null;
+  }
+  if (!asked && meta.lang && meta.lang !== 'en') return null;   // 'en-gb' asks for a British voice; Phonon only does that when asked
+  if (!phononPython(process.env.KHAN_PYTHON)) {
+    if (asked) die(`Phonon, the narrator, is not here yet. Get it once, for free: ${how}`);
+    console.log(`tip: Phonon, a free narrator that sounds human, is one command away: ${how}`);
+    return null;
+  }
+  const voice = o.voice || PHONON.voice, speed = o.speed || Math.min(1.5, Math.max(0.98, PHONON.speed * (meta.rate || 170) / 170));   // `rate` slows it down like `say`
+  const cache = path.join(dir, '.voice', 'phonon'), said = meta.beats.map((b, i) => ({ i, text: b.say })).filter(b => b.text);
+  const lines = said.map(b => ({ i: b.i, text: b.text, out: path.join(cache, crypto.createHash('sha1').update(`${voice} ${speed} ${b.text}`).digest('hex').slice(0, 12) + '.wav') }));
+  const todo = lines.filter(l => !fs.existsSync(l.out));
+  if (todo.length) {
+    fs.mkdirSync(cache, { recursive: true });
+    if (speakJob(process.env.KHAN_PYTHON, { voice, speed, lines: todo.map(({ text, out }) => ({ text, out })) })) {
+      if (asked) die('Phonon did not finish (see above)');
+      console.log('Phonon did not finish (see above), so this scene keeps its built-in voice');
+      return null;
+    }
+  }
+  return { name: `Phonon ${voice}`, ...Object.fromEntries(lines.map(l => [l.i, l.out])) };
+}
+
 (async () => {
   const browser = await chromium.launch(), page = await browser.newPage();
   const errs = [];
@@ -143,9 +178,11 @@ function kokoroTakes(meta, dir) {
   await page.evaluate(m => window.loadImages(m), Object.fromEntries(meta.bgs.map(f => [f, `data:${mime(f)};base64,` + fs.readFileSync(path.resolve(dir, f)).toString('base64')])));
 
   const takes = meta.eleven && !meta.audio ? await elevenTakes(meta.beats, meta.eleven, dir) : null;
-  const kok = !meta.audio && !takes && (meta.kokoro || process.env.KHAN_TTS === 'kokoro') ? kokoroTakes(meta, dir) : null;
-  const voice = meta.audio || takes || kok ? null : voiceFor(meta);
-  if (!meta.audio) console.log(`voice ${takes ? 'ElevenLabs' : kok ? 'Kokoro' : voice}`);
+  const tryOut = ['phonon', 'kokoro', 'say'].includes(process.env.KHAN_TTS) ? process.env.KHAN_TTS : null;
+  const engine = meta.audio || takes ? null : tryOut || (meta.kokoro ? 'kokoro' : meta.phonon ? 'phonon' : meta.voice ? 'say' : 'phonon');
+  const kok = engine === 'kokoro' ? kokoroTakes(meta, dir) : null, pho = engine === 'phonon' ? await phononTakes(meta, dir) : null;
+  const voice = meta.audio || takes || kok || pho ? null : voiceFor(meta);
+  if (!meta.audio) console.log(`voice ${takes ? 'ElevenLabs' : kok ? 'Kokoro' : pho ? pho.name : voice}`);
   const gap = meta.gap ?? (takes ? 0 : GAP);   // scene-level `gap` slows the pace: more air between beats. One take already has its own pauses.
   let at = LEAD;
   const clips = [];
@@ -165,7 +202,7 @@ function kokoroTakes(meta, dir) {
   } else {
     timings = meta.beats.map((b, i) => {
       let dur = b.dur || 1;
-      if (b.say) { const f = takes ? takes[i] : kok ? kok[i] : tts(b.say, i, voice, meta.rate); dur = probe(f); clips.push({ f, at }); }
+      if (b.say) { const f = (takes || kok || pho)?.[i] ?? tts(b.say, i, voice, meta.rate); dur = probe(f); clips.push({ f, at }); }
       const t = { start: at, dur: gap < 0.03 ? dur - 0.02 : dur };   // back to back, finish a hair early: the QA frame must not be the next beat's board
       at += dur + gap;
       return t;

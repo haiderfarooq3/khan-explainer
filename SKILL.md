@@ -11,7 +11,7 @@ A pen draws while a voice explains. Three modes, one renderer:
 - **Draw-over-UI tutorial.** Arrows, circles and numbered captions drawn over product screenshots.
 - **Real-audio clip.** A real person's voice, cut from a video, with the board drawn to their words. See "Real-audio clips".
 
-One scene file in, one MP4 out, in seconds. Free and local: HTML canvas, Playwright, the system voice (`say` on macOS, SAPI speech voices on Windows), ffmpeg. No keys.
+One scene file in, one MP4 out, in seconds. Free and local: HTML canvas, Playwright, the Phonon narrator (or the system voice: `say` on macOS, SAPI speech voices on Windows), ffmpeg. No keys.
 Every mode renders as chalk on a blackboard or marker on a whiteboard, landscape or vertical.
 
 Made by Haider Farooq ([github.com/haiderfarooq3](https://github.com/haiderfarooq3/khan-explainer)). Free for anyone to use and change (MIT).
@@ -46,7 +46,7 @@ Use the tutorial pace whenever the viewer has to find something on a screen. The
 
 ```js
 scene({
-  voice: 'Samantha', rate: 170, size: [1280, 720],   // all optional. [720, 1280] = vertical
+  phonon: 'Preston', rate: 170, size: [1280, 720],   // all optional. The narrator (see "The voice"); [720, 1280] = vertical
   lang: 'ar',                                        // the language spoken: picks the voice (see "Other languages")
   gap: 0.15, dim: 0.2,                               // seconds between beats; screenshot darkening
   theme: 'light',                                    // whiteboard and marker. Leave it out for the blackboard.
@@ -96,7 +96,7 @@ Text width is about `0.45 × size` per character for a normal label and `0.63 ×
 - **Shaped, not sliced.** Every non-Latin string is shaped once as a whole and uncovered in writing order, so joined Arabic letters keep their forms, a vowel mark stays on its letter, and a Hindi vowel sign that sits before its consonant appears with it.
 - **Urdu.** It shares Arabic's letters, so `write` spots it only by a letter Arabic does not use (ٹ ڈ ڑ ں ہ ھ ے). Put `lang: 'ur'` on the scene or on the call to be sure of the nastaliq hand.
 - **Mixed labels.** A Latin label that quotes a foreign word keeps the handwriting and runs left to right; the quoted word is set in its own script's face.
-- **The voice.** `lang` on the scene picks the built-in voice: `ar` Majed, `he` Carmit, `hi` Lekha, `zh` Tingting, `ja` Kyoko, `ko` Yuna, `th` Kanya, `ru` Milena, `el` Melina, `tr` Yelda, `id` Damayanti, `es` Mónica, `fr` Thomas, `de` Anna, `it` Alice, `pt` Luciana, `bn` Piya, `ta` Vani, `te` Geeta, `kn` Soumya, `uk` Lesya, `vi` Linh, `pl` Zosia, `nl` Xander, `sv` Alva, `ms` Amira. A missing voice stops the render with where to download it. macOS has no voice for Urdu or Persian: use `eleven` (its multilingual model speaks them) or `audio`. An English scene can still show foreign words: then `say` spells the sound ("kitaab") and the board shows the word. On Windows `lang` picks the first installed speech voice for that language (Microsoft David or Zira for English; others come with the Windows speech packs), and `voice` names one outright (`'Microsoft Zira Desktop'`).
+- **The voice.** The narrator speaks English only. `lang` on the scene picks the built-in voice: `ar` Majed, `he` Carmit, `hi` Lekha, `zh` Tingting, `ja` Kyoko, `ko` Yuna, `th` Kanya, `ru` Milena, `el` Melina, `tr` Yelda, `id` Damayanti, `es` Mónica, `fr` Thomas, `de` Anna, `it` Alice, `pt` Luciana, `bn` Piya, `ta` Vani, `te` Geeta, `kn` Soumya, `uk` Lesya, `vi` Linh, `pl` Zosia, `nl` Xander, `sv` Alva, `ms` Amira. A missing voice stops the render with where to download it. macOS has no voice for Urdu or Persian: use `eleven` (its multilingual model speaks them) or `audio`. An English scene can still show foreign words: then `say` spells the sound ("kitaab") and the board shows the word. On Windows `lang` picks the first installed speech voice for that language (Microsoft David or Zira for English; others come with the Windows speech packs), and `voice` names one outright (`'Microsoft Zira Desktop'`).
 - The off-board and overlap warnings measure the ink, not the letter count, so a long nastaliq swash or a tall stack of marks still warns.
 
 See `examples/arabic.js` (an Arabic lesson) and `examples/languages.js` (one word in eight languages).
@@ -114,9 +114,15 @@ The board is a blackboard unless told otherwise. Three ways to change that:
 Read `C.blue` inside `draw`, never into a variable at the top of the file, or it keeps the first theme's colour.
 On a white board every hard edge shows, so look at the light sheet separately from the dark one.
 
-## A human voice (optional)
+## The voice
 
-`say` is free and robotic. For a human voice, export `ELEVENLABS_API_KEY` and name a voice on the scene:
+**Phonon, the narrator.** A small voice model that runs on your own CPU, free, English only. Install it once: `node scripts/narrator.mjs --setup` (Python 3.9 or newer, about 100 MB to download). From then on every English scene without a `voice`, `kokoro` or `eleven` of its own speaks with it. Without it, the scene uses the computer's own voice and the render prints this line.
+
+- **Voices:** `Preston` (default: low and steady, for lessons), `Miles` (lively, drops low and comes back up), `Juniper` (a warm woman's voice), `Sterling` (a showman), `Micah` (bright and quick). `phonon: 'Juniper'` on the scene picks one, `phonon: { voice: 'Miles', speed: 1.1 }` changes the pace too (1 is the default lesson pace, 1.15 is Phonon's natural speed). `rate` slows it down like it does for `say`.
+- `KHAN_TTS=phonon`, `KHAN_TTS=kokoro` or `KHAN_TTS=say` (the computer's own voice) tries a voice on any scene without editing it.
+- Takes are cached in `.voice/phonon/`, so a drawing change never speaks again. The model and voices are Apache 2.0, see NOTICE.md.
+
+**ElevenLabs (paid).** Export `ELEVENLABS_API_KEY` and name a voice on the scene:
 
 ```js
 scene({ eleven: '<voice id>', beats: [...] })
@@ -125,10 +131,10 @@ scene({ eleven: { voice: '<voice id>', model: 'eleven_multilingual_v2', settings
 
 - The whole script is read in one take and cut back into beats at the character times ElevenLabs returns. It sounds like one person talking, and the pen still follows every clause.
 - `gap` defaults to 0 here, because the take has its own pauses. At `speed: 1.1` expect about 3.3 words a second.
-- Takes are cached in `.voice/` beside the scene. Re-rendering the same words is free, so lay the board out with `say` first, then switch the voice on and change only drawings.
+- Takes are cached in `.voice/` beside the scene. Re-rendering the same words is free, so lay the board out with the free voice first, then switch this one on and change only drawings.
 - Changing any `say` buys a new take of the whole script.
 
-**Kokoro: a free local human voice.** `pip install kokoro soundfile` once (for Japanese add `"misaki[ja]"` and run `python -m unidic download`; for Chinese add `"misaki[zh]"`), then put `kokoro: true` on the scene, or a voice name (`kokoro: 'am_michael'`), or `{ voice, speed }`. `KHAN_TTS=kokoro` tries it on any scene without editing it. It speaks English, Spanish, French, Hindi, Italian, Japanese, Portuguese and Chinese, and `lang` picks its voice. For Arabic, Urdu, Hebrew and the rest, `KHAN_TTS` leaves the built-in voice on; use `eleven` for a human voice there. The model downloads on first use (about 330 MB), then runs offline. Takes are cached in `.voice/kokoro/`. `KHAN_PYTHON` names the Python that has it installed (on Windows a `.cmd` launcher works too). No PyTorch wanted? `pip install kokoro-onnx soundfile` works too, with the two model files from the kokoro-onnx releases page in `~/.cache/hyperframes/tts/` (or `KOKORO_DIR`, or `KOKORO_ONNX_MODEL` / `KOKORO_ONNX_VOICES`); same voices, same `kokoro:` switch.
+**Kokoro: more free local voices, and more languages.** `pip install kokoro soundfile` once (for Japanese add `"misaki[ja]"` and run `python -m unidic download`; for Chinese add `"misaki[zh]"`), then put `kokoro: true` on the scene, or a voice name (`kokoro: 'am_michael'`), or `{ voice, speed }`. `KHAN_TTS=kokoro` tries it on any scene without editing it. It speaks English, Spanish, French, Hindi, Italian, Japanese, Portuguese and Chinese, and `lang` picks its voice. For Arabic, Urdu, Hebrew and the rest, `KHAN_TTS` leaves the built-in voice on; use `eleven` for a human voice there. The model downloads on first use (about 330 MB), then runs offline. Takes are cached in `.voice/kokoro/`. `KHAN_PYTHON` names the Python that has it installed (on Windows a `.cmd` launcher works too). No PyTorch wanted? `pip install kokoro-onnx soundfile` works too, with the two model files from the kokoro-onnx releases page in `~/.cache/hyperframes/tts/` (or `KOKORO_DIR`, or `KOKORO_ONNX_MODEL` / `KOKORO_ONNX_VOICES`); same voices, same `kokoro:` switch.
 
 ## Blackboard lessons
 
@@ -235,4 +241,4 @@ For many clips, finish one as the worked example, write the rules above into a b
 
 ## Limits
 
-Built for macOS and tested on Windows 11. On Windows the free voice is the SAPI speech voice, the board writes in Ink Free, environment variables are set with `$env:KHAN_TTS = "kokoro"`, and the talking-head cutout is not available (it needs macOS Vision). On Linux the free voice falls back to espeak-ng (`apt install espeak-ng`), which speaks about a hundred languages but sounds rougher still; install the Noto fonts for the scripts you write. The free voice is robotic: use `eleven` or real audio when the voice matters. `tts()` in `scripts/render.js` is the one place to swap in another engine.
+Built for macOS and tested on Windows 11. On Windows the computer's own voice is the SAPI speech voice, the board writes in Ink Free, environment variables are set with `$env:KHAN_TTS = "kokoro"`, and the talking-head cutout is not available (it needs macOS Vision). On Linux the computer's own voice is espeak-ng (`apt install espeak-ng`), which speaks about a hundred languages but sounds rougher still; install the Noto fonts for the scripts you write. The computer's own voice is robotic: use Phonon for English, `kokoro` or `eleven` for other languages, or real audio. `tts()` in `scripts/render.js` is the one place to swap in another engine.
