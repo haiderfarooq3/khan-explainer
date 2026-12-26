@@ -4,6 +4,8 @@ A Claude Code skill that makes Khan Academy style explainer videos: a pen draws 
 
 Write-up: [Claude Code skills for content: how I make Khan Academy style videos for free](https://haiderfarooq.dev/blog/claude-code-skills-for-content)
 
+Want one made for your product or channel instead? [Pick a style and say what it's for](https://haiderfarooq.dev/content?style=blackboard-explainer#start).
+
 ![The same scene on the blackboard and on the whiteboard](docs/board.jpg)
 
 It runs on your Mac or Windows PC with an HTML canvas, Playwright, ffmpeg and a free narrator that runs on your own computer (Phonon). Without the narrator it uses the computer's own voice (`say` on a Mac, the Windows speech voices on Windows). No API keys, no accounts, no editor.
