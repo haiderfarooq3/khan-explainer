@@ -4,7 +4,7 @@ A Claude Code skill that makes Khan Academy style explainer videos: a pen draws 
 
 Write-up: [Claude Code skills for content: how I make Khan Academy style videos for free](https://haiderfarooq.dev/blog/claude-code-skills-for-content)
 
-Want one made for your product or channel instead? [Pick a style and say what it's for](https://haiderfarooq.dev/content?style=blackboard-explainer#start).
+Want one made for your product or channel instead? [Pick a style and say what it's for](https://haiderfarooq.dev/content?style=blackboard-explainer#start). Or ask for [a style of your own](https://haiderfarooq.dev/content?style=own#start), as finished videos or as a skill like this one.
 
 ![The same scene on the blackboard and on the whiteboard](docs/board.jpg)
 
